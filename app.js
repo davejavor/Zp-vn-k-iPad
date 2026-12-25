@@ -22,9 +22,21 @@ const LS = {
     }
   }
 };
-const st = Object.assign({ fs: 24, notation: "cz", theme: "light", speed: 30, mode: "pages", chords: "all" }, LS.get("zpevnik.settings", {}));
+const st = Object.assign({ fs: 24, notation: "cz", theme: "light", speed: 30, mode: "pages", chords: "all", sort: "title", tab: "all" }, LS.get("zpevnik.settings", {}));
 const trMap = LS.get("zpevnik.transpose", {});
 let userSongs = LS.get("zpevnik.userSongs", []);
+let meta = LS.get("zpevnik.meta", {});
+let order = LS.get("zpevnik.order", []);
+let hidden = LS.get("zpevnik.hidden", []);
+const saveMeta = () => {
+  LS.set("zpevnik.meta", meta);
+  LS.set("zpevnik.order", order);
+  LS.set("zpevnik.hidden", hidden);
+};
+const metaOf = (id) => meta[id] || {};
+function setMeta(id, change) {
+  meta[id] = Object.assign({}, meta[id], change);
+}
 const saveSettings = () => LS.set("zpevnik.settings", st);
 function parseCho(src) {
   const s = { title: "", artist: "", key: "", capo: "", lines: [] };
@@ -97,12 +109,101 @@ function trChord(ch, n, flats) {
 }
 function allSongs() {
   const map = /* @__PURE__ */ new Map();
-  for (const b of BUILTIN) map.set(b.id, { ...b, builtin: true });
+  for (const b of BUILTIN) if (!hidden.includes(b.id) || userSongs.some((u) => u.id === b.id)) map.set(b.id, { ...b, builtin: true });
   for (const u of userSongs) map.set(u.id, { ...u, builtin: map.has(u.id) && map.get(u.id).builtin });
   return [...map.values()].map((x) => ({ ...x, parsed: parseCho(x.cho) })).sort((a, b) => a.parsed.title.localeCompare(b.parsed.title, "cs"));
 }
 let songs = allSongs();
 let current = null;
+let navIds = [];
+let listMode = "";
+let picked = [];
+const byTitle = (a, b) => a.parsed.title.localeCompare(b.parsed.title, "cs");
+function addedAt(id) {
+  if (metaOf(id).added) return metaOf(id).added;
+  const m = id.match(/-([0-9a-z]{8})$/), t = m ? parseInt(m[1], 36) : 0;
+  return t > 16e11 && t < 4e12 ? t : 0;
+}
+function inTab(s, tab) {
+  const m = metaOf(s.id);
+  return tab === "arch" ? !!m.arch : !m.arch && (tab !== "fav" || !!m.fav);
+}
+function sorted(list) {
+  const pos = {};
+  order.forEach((id, i) => {
+    pos[id] = i;
+  });
+  const at = (s) => s.id in pos ? pos[s.id] : 1e9;
+  const cmp = {
+    title: byTitle,
+    artist: (a, b) => (a.parsed.artist ? 0 : 1) - (b.parsed.artist ? 0 : 1) || a.parsed.artist.localeCompare(b.parsed.artist, "cs") || byTitle(a, b),
+    played: (a, b) => (metaOf(b.id).played || 0) - (metaOf(a.id).played || 0) || byTitle(a, b),
+    added: (a, b) => addedAt(b.id) - addedAt(a.id) || byTitle(a, b),
+    custom: (a, b) => at(a) - at(b) || byTitle(a, b)
+  }[st.sort] || byTitle;
+  return list.slice().sort(cmp);
+}
+const tabSongs = () => sorted(songs.filter((s) => inTab(s, st.tab)));
+function navSongs() {
+  let l = navIds.map((id) => songs.find((s) => s.id === id)).filter(Boolean);
+  if (current && !l.some((s) => s.id === current.id)) {
+    l = tabSongs();
+    if (!l.some((s) => s.id === current.id)) l = sorted(songs);
+    navIds = l.map((s) => s.id);
+  }
+  return l;
+}
+function applyOrder(visible) {
+  const known = songs.map((s) => s.id), full = order.filter((id) => known.includes(id));
+  sorted(songs).forEach((s) => {
+    if (!full.includes(s.id)) full.push(s.id);
+  });
+  let k = 0;
+  order = full.map((id) => visible.includes(id) ? visible[k++] : id);
+  saveMeta();
+}
+const snapshot = () => JSON.stringify({ userSongs, meta, order, hidden, trMap });
+function restore(json) {
+  const o = JSON.parse(json);
+  userSongs = o.userSongs;
+  meta = o.meta;
+  order = o.order;
+  hidden = o.hidden;
+  Object.keys(trMap).forEach((k) => {
+    delete trMap[k];
+  });
+  Object.assign(trMap, o.trMap);
+  LS.set("zpevnik.userSongs", userSongs);
+  LS.set("zpevnik.transpose", trMap);
+  saveMeta();
+  songs = allSongs();
+  renderList();
+}
+function removeSongs(ids) {
+  userSongs = userSongs.filter((u) => !ids.includes(u.id));
+  order = order.filter((id) => !ids.includes(id));
+  ids.forEach((id) => {
+    delete meta[id];
+    delete trMap[id];
+    if (BUILTIN.some((b) => b.id === id) && !hidden.includes(id)) hidden.push(id);
+  });
+  LS.set("zpevnik.userSongs", userSongs);
+  LS.set("zpevnik.transpose", trMap);
+  saveMeta();
+  songs = allSongs();
+}
+function offerUndo(text, before) {
+  $("flash").classList.remove("show");
+  $("undoText").textContent = text;
+  $("undo").classList.remove("hidden");
+  $("undoBtn").onclick = () => {
+    $("undo").classList.add("hidden");
+    restore(before);
+  };
+  clearTimeout(offerUndo.t);
+  offerUndo.t = setTimeout(() => $("undo").classList.add("hidden"), 1e4);
+}
+const countWord = (n) => n + (n === 1 ? " písnička" : n > 1 && n < 5 ? " písničky" : " písniček");
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -129,37 +230,248 @@ function applyTheme() {
   document.body.classList.toggle("paged", st.mode === "pages" && !!current);
 }
 function renderList() {
-  const q = $("search").value.trim().toLocaleLowerCase("cs");
+  const q = listMode === "order" ? "" : $("search").value.trim().toLocaleLowerCase("cs");
+  const base = tabSongs();
+  const list = base.filter((s) => !q || (s.parsed.title + " " + s.parsed.artist).toLocaleLowerCase("cs").includes(q));
+  navIds = base.map((s) => s.id);
+  if (listMode === "select") picked = picked.filter((id) => list.some((s) => s.id === id));
+  [["tabAll", "all", "Všechny"], ["tabFav", "fav", "★ Oblíbené"], ["tabArch", "arch", "Archiv"]].forEach(([id, tab, label]) => {
+    $(id).textContent = label + " (" + songs.filter((s) => inTab(s, tab)).length + ")";
+    $(id).classList.toggle("on", st.tab === tab);
+    $(id).setAttribute("aria-pressed", st.tab === tab);
+    $(id).disabled = listMode !== "";
+  });
+  $("sortSel").value = st.sort;
+  $("sortSel").disabled = listMode !== "";
+  $("orderBtn").classList.toggle("hidden", st.sort !== "custom" || listMode === "select" || base.length < 2 && listMode === "");
+  $("orderBtn").textContent = listMode === "order" ? "Hotovo" : "Upravit pořadí";
+  $("orderBtn").classList.toggle("on", listMode === "order");
+  $("selBtn").classList.toggle("hidden", listMode !== "" || !base.length);
+  $("search").classList.toggle("hidden", listMode === "order");
+  $("listActions").classList.toggle("hidden", listMode !== "");
+  $("samplesBtn").classList.toggle("hidden", !BUILTIN.some((x) => !songs.some((s) => s.id === x.id)));
+  $("empty").classList.toggle("hidden", !!list.length);
+  $("empty").textContent = q ? "Nic jsem nenašel." + (st.tab !== "arch" && songs.some((s) => inTab(s, "arch") && (s.parsed.title + " " + s.parsed.artist).toLocaleLowerCase("cs").includes(q)) ? " Zkus Archiv, tam něco je." : "") : st.tab === "fav" ? "Zatím žádné oblíbené. Klepni u písničky na hvězdičku ☆." : st.tab === "arch" ? "Archiv je prázdný. Písničky do něj přesuneš přes „Vybrat“." : "Zatím tu nic není. Přidej první písničku.";
   const ul = $("songs");
   ul.textContent = "";
-  for (const s of songs) {
-    const p = s.parsed;
-    if (q && !(p.title + " " + p.artist).toLocaleLowerCase("cs").includes(q)) continue;
-    const li = el("li");
-    const b = el("button", "song-item");
-    const left = el("span");
+  list.forEach((s, i) => {
+    const p = s.parsed, li = el("li"), b = el("button", "song-item");
+    li.dataset.id = s.id;
+    const left = el("span", "names");
     left.append(el("span", null, p.title));
     if (p.artist) {
       left.append(document.createElement("br"));
       left.append(el("small", null, p.artist));
     }
+    if (listMode === "order") {
+      const row = el("div", "song-item"), up = el("button", "mv", "▲"), down = el("button", "mv", "▼"), grip = el("span", "grip", "≡");
+      up.setAttribute("aria-label", "Posunout nahoru: " + p.title);
+      down.setAttribute("aria-label", "Posunout dolů: " + p.title);
+      up.disabled = i === 0;
+      down.disabled = i === list.length - 1;
+      up.onclick = () => moveSong(s.id, -1);
+      down.onclick = () => moveSong(s.id, 1);
+      grip.setAttribute("aria-hidden", "true");
+      grip.addEventListener("pointerdown", (e) => startDrag(e, li));
+      row.append(grip, left);
+      li.append(row, up, down);
+      ul.append(li);
+      return;
+    }
+    if (listMode === "select") {
+      const on = picked.includes(s.id);
+      b.classList.toggle("picked", on);
+      b.setAttribute("aria-pressed", on);
+      b.append(el("span", "check", on ? "✓" : ""), left);
+      b.onclick = () => {
+        picked = picked.includes(s.id) ? picked.filter((x) => x !== s.id) : picked.concat(s.id);
+        const y = window.pageYOffset;
+        renderList();
+        window.scrollTo(0, y);
+        focusRow(s.id, ".song-item");
+      };
+      li.append(b);
+      ul.append(li);
+      return;
+    }
     b.append(left, el("small", null, p.key ? trChord(p.key, trMap[s.id] || 0, useFlats(p.key, trMap[s.id] || 0)) : ""));
     b.onclick = () => {
+      listY = window.pageYOffset;
       location.hash = "#" + encodeURIComponent(s.id);
     };
-    li.append(b);
+    const star = el("button", "star");
+    paintStar(star, s);
+    star.onclick = () => {
+      toggleFav(s.id);
+      const y = window.pageYOffset;
+      renderList();
+      window.scrollTo(0, y);
+      focusRow(s.id, ".star");
+    };
+    li.append(b, star);
     ul.append(li);
-  }
+  });
+  renderSelBar(list);
 }
+let listY = 0;
+function focusRow(id, sel) {
+  const li = Array.from($("songs").children).find((x) => x.dataset.id === id), t = li && li.querySelector(sel);
+  if (t) t.focus({ preventScroll: true });
+}
+function paintStar(btn, s) {
+  const f = !!metaOf(s.id).fav;
+  btn.textContent = f ? "★" : "☆";
+  btn.classList.toggle("fav", f);
+  btn.setAttribute("aria-pressed", f);
+  btn.setAttribute("aria-label", (f ? "Odebrat z oblíbených: " : "Přidat do oblíbených: ") + s.parsed.title);
+}
+function toggleFav(id) {
+  setMeta(id, { fav: !metaOf(id).fav });
+  saveMeta();
+}
+function setListMode(m) {
+  $("flash").classList.remove("show");
+  listMode = m;
+  picked = [];
+  delete $("selDelete").dataset.sure;
+  renderList();
+}
+function renderSelBar(list) {
+  $("selBar").classList.toggle("hidden", listMode !== "select" || !!current);
+  if (listMode !== "select") return;
+  const n = picked.length, all = n > 0 && n === list.length;
+  $("selCount").textContent = n ? "Vybráno: " + n : "Klepni na písničky";
+  $("selAll").textContent = all ? "Zrušit výběr" : "Vybrat vše";
+  $("selAll").onclick = () => {
+    picked = all ? [] : list.map((s) => s.id);
+    renderList();
+  };
+  $("selFav").textContent = n && picked.every((id) => metaOf(id).fav) ? "☆ Odebrat z oblíbených" : "★ Do oblíbených";
+  $("selArch").textContent = st.tab === "arch" ? "Vrátit z archivu" : "Archivovat";
+  delete $("selDelete").dataset.sure;
+  $("selDelete").textContent = "Smazat";
+  ["selFav", "selArch", "selDelete"].forEach((id) => {
+    $(id).disabled = !n;
+  });
+}
+$("selBtn").onclick = () => setListMode("select");
+$("selDone").onclick = () => setListMode("");
+$("selFav").onclick = () => {
+  const before = snapshot(), off = picked.every((id) => metaOf(id).fav), n = picked.length;
+  picked.forEach((id) => setMeta(id, { fav: !off }));
+  saveMeta();
+  setListMode("");
+  offerUndo((off ? "Odebráno z oblíbených: " : "Přidáno do oblíbených: ") + countWord(n), before);
+};
+$("selArch").onclick = () => {
+  const before = snapshot(), back = st.tab === "arch", n = picked.length;
+  picked.forEach((id) => setMeta(id, { arch: !back }));
+  saveMeta();
+  setListMode("");
+  offerUndo((back ? "Vráceno z archivu: " : "V archivu: ") + countWord(n), before);
+};
+$("selDelete").onclick = () => {
+  const b = $("selDelete"), n = picked.length;
+  if (!b.dataset.sure) {
+    b.dataset.sure = "1";
+    b.textContent = "Opravdu smazat " + n + "?";
+    return;
+  }
+  const before = snapshot();
+  removeSongs(picked);
+  setListMode("");
+  offerUndo("Smazáno: " + countWord(n), before);
+};
+const rowIds = () => Array.from($("songs").children).map((li) => li.dataset.id);
+function moveSong(id, d) {
+  const ids = rowIds(), i = ids.indexOf(id), y = window.pageYOffset;
+  if (i + d < 0 || i + d >= ids.length) return;
+  ids.splice(i, 1);
+  ids.splice(i + d, 0, id);
+  applyOrder(ids);
+  renderList();
+  window.scrollTo(0, y);
+  const li = $("songs").children[i + d], btns = li.querySelectorAll(".mv"), t = btns[d < 0 ? 0 : 1];
+  (t.disabled ? btns[d < 0 ? 1 : 0] : t).focus({ preventScroll: true });
+  li.classList.add("moved");
+}
+function startDrag(e, li) {
+  if (e.button) return;
+  e.preventDefault();
+  const ul = $("songs"), pid = e.pointerId;
+  let y = e.clientY, live = true;
+  li.classList.add("drag");
+  const place = () => {
+    let o;
+    while ((o = li.nextElementSibling) && y > o.getBoundingClientRect().top + o.offsetHeight / 2) ul.insertBefore(o, li);
+    while ((o = li.previousElementSibling) && y < o.getBoundingClientRect().top + o.offsetHeight / 2) ul.insertBefore(o, li.nextSibling);
+  };
+  const top = document.querySelector("header").offsetHeight + 40;
+  const loop = () => {
+    if (!live) return;
+    if (y < top) window.scrollBy(0, -8);
+    else if (y > window.innerHeight - 60) window.scrollBy(0, 8);
+    place();
+    requestAnimationFrame(loop);
+  };
+  const move = (ev) => {
+    if (ev.pointerId === pid) y = ev.clientY;
+  };
+  const end = (ev) => {
+    if (ev.pointerId !== pid) return;
+    live = false;
+    place();
+    ["pointermove", "pointerup", "pointercancel"].forEach((t) => window.removeEventListener(t, t === "pointermove" ? move : end));
+    const sy = window.pageYOffset;
+    applyOrder(rowIds());
+    renderList();
+    window.scrollTo(0, sy);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+  requestAnimationFrame(loop);
+}
+$("orderBtn").onclick = () => setListMode(listMode === "order" ? "" : "order");
+$("sortSel").onchange = () => {
+  const ids = tabSongs().map((s) => s.id);
+  if ($("sortSel").value === "custom" && !order.length) {
+    order = sorted(songs).map((s) => s.id);
+    applyOrder(ids);
+  }
+  st.sort = $("sortSel").value;
+  saveSettings();
+  renderList();
+};
+[["tabAll", "all"], ["tabFav", "fav"], ["tabArch", "arch"]].forEach(([id, tab]) => {
+  $(id).onclick = () => {
+    st.tab = tab;
+    saveSettings();
+    renderList();
+    window.scrollTo(0, 0);
+  };
+});
+$("samplesBtn").onclick = () => {
+  hidden = [];
+  saveMeta();
+  songs = allSongs();
+  renderList();
+};
+$("favBtn").onclick = () => {
+  toggleFav(current.id);
+  paintStar($("favBtn"), current);
+  flash(metaOf(current.id).fav ? "★ V oblíbených" : "Odebráno z oblíbených");
+};
 function renderSong() {
   const s = current, p = s.parsed, n = trMap[s.id] || 0, flats = useFlats(p.key, n);
   $("title").textContent = p.title;
+  paintStar($("favBtn"), s);
   $("trVal").textContent = (n > 0 ? "+" : "") + n;
-  const meta = [];
-  if (p.artist) meta.push(p.artist);
-  if (p.key) meta.push("Tónina: " + trChord(p.key, n, flats));
-  if (p.capo) meta.push("Capo " + p.capo);
-  $("meta").textContent = meta.join(" · ");
+  const info = [];
+  if (p.artist) info.push(p.artist);
+  if (p.key) info.push("Tónina: " + trChord(p.key, n, flats));
+  if (p.capo) info.push("Capo " + p.capo);
+  $("meta").textContent = info.join(" · ");
   const sheet = $("sheet");
   sheet.textContent = "";
   const blocks = [];
@@ -224,8 +536,8 @@ function renderSong() {
     if (cs) seenChords.add(kind + cs);
     if (b.chorus) seenChorus.add(ts);
   }
-  const i = songs.findIndex((x) => x.id === s.id);
-  const prev = songs[i - 1], next = songs[i + 1];
+  const nav = navSongs(), i = nav.findIndex((x) => x.id === s.id);
+  const prev = nav[i - 1], next = nav[i + 1];
   $("prevBtn").classList.toggle("hidden", !prev);
   $("nextBtn").classList.toggle("hidden", !next);
   if (prev) $("prevName").textContent = prev.parsed.title;
@@ -308,6 +620,11 @@ function showView() {
     const id = decodeURIComponent(m[1]);
     current = songs.find((x) => x.id === id);
     if (current) {
+      listMode = "";
+      $("selBar").classList.add("hidden");
+      $("undo").classList.add("hidden");
+      setMeta(id, { played: Date.now() });
+      saveMeta();
       $("listView").classList.add("hidden");
       $("songView").classList.remove("hidden");
       $("songTools").classList.remove("hidden");
@@ -327,10 +644,11 @@ function showView() {
   $("songTools").classList.add("hidden");
   $("backBtn").classList.add("hidden");
   renderList();
+  window.scrollTo(0, listY);
 }
 function go(delta) {
   if (!current) return;
-  const i = songs.findIndex((x) => x.id === current.id), t = songs[i + delta];
+  const nav = navSongs(), i = nav.findIndex((x) => x.id === current.id), t = nav[i + delta];
   if (t) {
     location.hash = "#" + encodeURIComponent(t.id);
     flash(delta > 0 ? "⏭ " + t.parsed.title : "⏮ " + t.parsed.title);
@@ -358,11 +676,13 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeEditor();
     return;
   }
-  if (e.target.closest && e.target.closest("input,textarea")) return;
+  if (e.target.closest && e.target.closest("input,textarea,select")) return;
   if (!current) {
-    if (NEXT.includes(e.key) && songs[0]) {
+    if (listMode === "select" && e.key === "Escape") return setListMode("");
+    if (listMode || (e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("button")) return;
+    if (NEXT.includes(e.key) && navIds[0]) {
       e.preventDefault();
-      location.hash = "#" + encodeURIComponent(songs[0].id);
+      location.hash = "#" + encodeURIComponent(navIds[0]);
     }
     return;
   }
@@ -525,8 +845,9 @@ function openEditor(song) {
   $("cho").value = song ? song.cho : TEMPLATE;
   $("edWarn").classList.add("hidden");
   $("edWarn").textContent = "";
-  $("deleteBtn").classList.toggle("hidden", !song || song.builtin && !userSongs.some((u) => u.id === song.id));
-  $("deleteBtn").textContent = song && song.builtin ? "Vrátit původní" : "Smazat";
+  $("deleteBtn").classList.toggle("hidden", !song);
+  const edited = song && song.builtin && userSongs.some((u) => u.id === song.id);
+  $("deleteBtn").textContent = edited ? "Vrátit původní" : "Smazat";
   delete $("deleteBtn").dataset.sure;
   $("editor").classList.remove("hidden");
   $("editor").scrollTop = 0;
@@ -557,15 +878,21 @@ $("deleteBtn").onclick = () => {
     b.textContent = "Opravdu? Klepni znovu";
     return;
   }
-  userSongs = userSongs.filter((u) => u.id !== editingId);
-  LS.set("zpevnik.userSongs", userSongs);
-  songs = allSongs();
+  const before = snapshot(), id = editingId;
+  const revert = BUILTIN.some((x) => x.id === id) && userSongs.some((u) => u.id === id);
+  if (revert) {
+    userSongs = userSongs.filter((u) => u.id !== id);
+    LS.set("zpevnik.userSongs", userSongs);
+    songs = allSongs();
+  } else removeSongs([id]);
   closeEditor();
-  location.hash = songs.some((s) => s.id === editingId) ? "#" + encodeURIComponent(editingId) : "";
+  location.hash = revert ? "#" + encodeURIComponent(id) : "";
   showView();
+  if (!revert) offerUndo("Smazáno: 1 písnička", before);
 };
 $("exportBtn").onclick = () => {
-  const blob = new Blob([JSON.stringify(userSongs, null, 2)], { type: "application/json" });
+  const data = JSON.stringify({ version: 2, songs: userSongs, meta, order, hidden, transpose: trMap }, null, 2);
+  const blob = new Blob([data], { type: "application/json" });
   try {
     const a = el("a");
     a.href = URL.createObjectURL(blob);
@@ -576,7 +903,7 @@ $("exportBtn").onclick = () => {
   } catch (e) {
   }
   try {
-    navigator.clipboard.writeText(JSON.stringify(userSongs, null, 2)).then(() => flash("Záloha zkopírována do schránky"), () => {
+    navigator.clipboard.writeText(data).then(() => flash("Záloha zkopírována do schránky"), () => {
     });
   } catch (e) {
   }
@@ -622,6 +949,10 @@ function saveUserSong(cho, id) {
   id = id || (parseCho(cho).title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "pisnicka") + "-" + Date.now().toString(36);
   userSongs = userSongs.filter((u) => u.id !== id).concat({ id, cho });
   LS.set("zpevnik.userSongs", userSongs);
+  if (!metaOf(id).added) {
+    setMeta(id, { added: addedAt(id) || Date.now() });
+    saveMeta();
+  }
   return id;
 }
 $("importFile").onchange = async (e) => {
@@ -657,9 +988,18 @@ $("importFile").onchange = async (e) => {
           added++;
         } else failed.push(f.name);
       } else if (/\.json$/i.test(f.name)) {
-        for (const s of JSON.parse(txt)) if (s && s.id && s.cho) {
+        const d = JSON.parse(txt);
+        for (const s of Array.isArray(d) ? d : d.songs || []) if (s && s.id && s.cho) {
           saveUserSong(s.cho, s.id);
           added++;
+        }
+        if (!Array.isArray(d)) {
+          Object.keys(d.meta || {}).forEach((id) => setMeta(id, d.meta[id]));
+          if (d.order && d.order.length) order = d.order.concat(order.filter((id) => !d.order.includes(id)));
+          if (d.hidden) hidden = d.hidden.filter((id) => typeof id === "string");
+          Object.assign(trMap, d.transpose || {});
+          LS.set("zpevnik.transpose", trMap);
+          saveMeta();
         }
       } else {
         saveUserSong(txt, f.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-"));

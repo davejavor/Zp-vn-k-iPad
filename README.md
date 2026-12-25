@@ -13,6 +13,13 @@ Aktualizace se projeví po zavření a novém otevření aplikace.
 Po prvním otevření s internetem funguje celá aplikace offline, včetně importu PDF.
 Písničky se ukládají jen v iPadu, ne do tohoto repozitáře. Občas je zálohuj tlačítkem „Zálohovat moje písničky“.
 
+## Seznam písniček
+- ☆ u písničky = oblíbené, nahoře se přepíná Všechny / Oblíbené / Archiv.
+- „Vybrat“ = označit víc písniček a smazat, archivovat nebo přidat do oblíbených (10 s jde akci vrátit).
+- Řazení podle názvu, interpreta, naposledy hrané, naposledy přidané nebo vlastní („Upravit pořadí“: šipky nebo tažení za ≡).
+- Pedál a tlačítka další / předchozí jdou podle právě zobrazeného seznamu.
+- Záloha obsahuje i oblíbené, archiv a pořadí.
+
 ## Zhasínání displeje
 Aplikace z plochy umí displej držet zapnutý až od iPadOS 18.4. Na starším iPadu nastav:
 Nastavení → Displej a jas → Uzamykání → Nikdy.

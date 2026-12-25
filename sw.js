@@ -1,5 +1,5 @@
 /* Offline režim. Při každé změně aplikace zvedni číslo verze. */
-var CACHE = "zpevnik-v3";
+var CACHE = "zpevnik-v4";
 var FILES = ["./", "index.html", "app.js", "pdfimport.js", "manifest.json", "icon-180.png", "icon-192.png", "icon-512.png", "vendor/pdf.min.js", "vendor/pdf.worker.min.js"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {

@@ -33,8 +33,37 @@ main{padding:12px 18px calc(env(safe-area-inset-bottom) + 30vh);max-width:1100px
 
 /* seznam */
 #search{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);margin-bottom:12px;font-size:18px}
-#songs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.song-item{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;font-size:19px}
+#songs{list-style:none;margin:0;padding:0}
+#songs li{display:flex;align-items:stretch;margin-bottom:8px}
+.names{flex:1 1 auto;min-width:0;overflow-wrap:break-word;word-wrap:break-word}
+.star,.mv{flex:0 0 auto;width:56px;margin-left:8px;padding:0;font-size:24px;color:var(--muted)}
+.star.fav,#favBtn.fav{color:var(--accent)}
+#favBtn{font-size:22px;padding:4px 10px}
+button:disabled,select:disabled{opacity:.4;cursor:default}
+.check{flex:0 0 auto;width:30px;height:30px;line-height:28px;margin-right:14px;border:2px solid var(--muted);border-radius:8px;text-align:center;font-weight:700}
+.picked{border-color:var(--accent);background:var(--chorus)}
+.picked .check{background:var(--accent);border-color:var(--accent);color:#fff}
+div.song-item{background:var(--card);border:1px solid var(--line);border-radius:12px;flex:1 1 auto;min-width:0;padding:0 16px 0 0;min-height:60px}
+.grip{align-self:stretch;display:flex;align-items:center;padding:0 18px;font-size:28px;color:var(--muted);cursor:move;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.drag .song-item{border-color:var(--accent);background:var(--chorus);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.moved .song-item{border-color:var(--accent)}
+.tabs{display:flex;margin:0 0 10px}
+.tabs button{flex:1 1 0;min-width:0;padding:8px 4px;border-radius:0;margin-left:-1px}
+.tabs button:first-child{border-radius:12px 0 0 12px;margin-left:0}
+.tabs button:last-child{border-radius:0 12px 12px 0}
+.tabs button:disabled:not(.on){opacity:.4}.tabs button.on:disabled{opacity:1}
+.listbar{display:flex;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.listbar>*{margin:0 8px 8px 0}
+.listbar label{flex:1 1 230px;display:flex;align-items:center;color:var(--muted);white-space:nowrap}
+.listbar select{flex:0 1 auto;min-width:0;margin-left:8px;min-height:44px;padding:8px 12px;font-size:17px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:12px}
+#empty{color:var(--muted);font-size:18px;padding:18px 4px}
+#selBar,#undo{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.12);padding:8px 12px calc(env(safe-area-inset-bottom) + 8px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center}
+#selBar{z-index:15}#undo{z-index:16}
+#selBar>*,#undo>*{margin:4px}
+#selCount{min-width:9em;text-align:center;font-weight:700}
+#undoText{font-size:18px;margin-right:12px}
+@media (max-width:480px){.tabs button{font-size:14px;white-space:nowrap}}
+.song-item{flex:1 1 auto;min-width:0;text-align:left;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;font-size:19px}
 .song-item>small{margin-left:12px;flex-shrink:0}
 .song-item small{color:var(--muted);font-size:15px}
 .row{display:flex;flex-wrap:wrap;margin:12px 0}
@@ -78,6 +107,7 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
   <button id="backBtn" class="hidden" aria-label="Zpět na seznam">☰</button>
   <h1 id="title">Zpěvník</h1>
   <div class="tools" id="songTools">
+    <button id="favBtn"></button>
     <button id="trDown" aria-label="Transponovat dolů">−½</button><span class="val" id="trVal">0</span><button id="trUp" aria-label="Transponovat nahoru">+½</button>
     <button id="fsDown" aria-label="Menší písmo">A−</button><span class="val" id="fsVal"></span><button id="fsUp" aria-label="Větší písmo">A+</button>
     <button id="modeBtn"></button>
@@ -90,7 +120,23 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
 
 <main id="listView">
   <input id="search" type="search" placeholder="Hledat písničku…" autocomplete="off">
+  <div class="tabs" role="group" aria-label="Které písničky zobrazit">
+    <button id="tabAll"></button><button id="tabFav"></button><button id="tabArch"></button>
+  </div>
+  <div class="listbar">
+    <label>Řadit <select id="sortSel">
+      <option value="title">podle názvu</option>
+      <option value="artist">podle interpreta</option>
+      <option value="played">naposledy hrané</option>
+      <option value="added">naposledy přidané</option>
+      <option value="custom">vlastní pořadí</option>
+    </select></label>
+    <button id="orderBtn"></button>
+    <button id="selBtn">Vybrat</button>
+  </div>
   <ul id="songs"></ul>
+  <p id="empty" class="hidden"></p>
+  <div id="listActions">
   <div class="row">
     <button id="newBtn" class="primary">+ Nová písnička</button>
     <button id="notationBtn"></button>
@@ -99,9 +145,11 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
   <div class="row">
     <button id="exportBtn">Zálohovat moje písničky</button>
     <button id="importBtn">Nahrát písničky (PDF, ChordPro)</button>
+    <button id="samplesBtn">Vrátit ukázkové písničky</button>
     <input id="importFile" type="file" accept=".pdf,.json,.cho,.chopro,.txt,application/pdf" multiple class="hidden">
   </div>
   <p class="help">Pedál: pravý = dál, levý = zpět. Podržení pravého = další písnička, levého = předchozí.</p>
+  </div>
 </main>
 
 <main id="songView" class="hidden">
@@ -113,6 +161,15 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
   </div>
 </main>
 
+<div id="selBar" class="hidden" role="toolbar" aria-label="Vybrané písničky">
+  <span id="selCount" aria-live="polite"></span>
+  <button id="selAll"></button>
+  <button id="selFav"></button>
+  <button id="selArch"></button>
+  <button id="selDelete" class="danger">Smazat</button>
+  <button id="selDone" class="primary">Hotovo</button>
+</div>
+<div id="undo" class="hidden" role="status"><span id="undoText"></span><button id="undoBtn" class="primary">Vrátit zpět</button></div>
 <div id="flash"></div>
 <div id="pageNo"></div>
 
