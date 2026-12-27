@@ -33,7 +33,7 @@ Hmaty jsou v `chordtools.js` (otevřené akordy + barré tvary E a A). Exotické
 - PDF (jedno se otevře v editoru ke kontrole), záloha `.json`, ChordPro (`.cho`, `.chopro`, `.chordpro`, `.crd`, `.pro`, `.txt`) a `.zip` s nimi.
 - Jeden ChordPro soubor může obsahovat víc písní (`{new_song}` nebo každá s vlastním `{title}`), což je export celého zpěvníku z aplikace Mango.
 - České značení (`Ami`, `H7`, `Fis`, B = B♭) se pozná a převede. Stejný název + interpret se při dalším importu přepíše, nezdvojí.
-- ZIP rozbalí jen novější Safari (iPadOS 16.4+). Na starším iPadu soubory nejdřív rozbal v aplikaci Soubory.
+- ZIP se rozbalí přímo v aplikaci, i na starším iPadu.
 
 ## Zhasínání displeje
 Aplikace z plochy umí displej držet zapnutý až od iPadOS 18.4. Na starším iPadu nastav:

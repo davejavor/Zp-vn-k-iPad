@@ -1236,7 +1236,7 @@ $("importFile").onchange = async (e) => {
         for (const z of await ChordTools.unzip(await readFile(f, "readAsArrayBuffer"))) expanded.push(new File([z.data], z.name.split("/").pop()));
       } catch (err) {
         failed.push(f.name);
-        flash("ZIP: " + err.message);
+        flash("ZIP se nepodařilo rozbalit: " + err.message);
       }
     } else expanded.push(f);
   }
