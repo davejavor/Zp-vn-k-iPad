@@ -35,6 +35,16 @@ Hmaty jsou v `chordtools.js` (otevřené akordy + barré tvary E a A). Exotické
 - České značení (`Ami`, `H7`, `Fis`, B = B♭) se pozná a převede. Stejný název + interpret se při dalším importu přepíše, nezdvojí.
 - ZIP se rozbalí přímo v aplikaci, i na starším iPadu.
 
+## Synchronizace iPad ↔ iPhone
+Tlačítko „Synchronizace“ na hlavní obrazovce. Na každém zařízení jednou vlož repozitář (`davejavor/Zp-vn-k-iPad`) a token:
+github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token,
+Repository access: jen tento repozitář, Permissions: Contents = Read and write.
+
+- Data jsou v souboru `data/zpevnik.json` ve větvi `zpevnik-data` (založí se sama), takže synchronizace nespouští nové nasazení Pages z `main`.
+- Synchronizuje se při otevření aplikace, 2,5 s po každé změně a každých 5 minut. Bez internetu se změny pošlou později.
+- Slučuje se po jednotlivých písničkách, playlistech, hvězdičkách, archivu a transpozicích. Když se stejná věc změní na obou zařízeních, vyhraje to, které se synchronizuje později.
+- **Pozor:** veřejný repozitář = data jsou veřejně čitelná (i texty písniček). Token je uložený jen v daném zařízení.
+
 ## Zhasínání displeje
 Aplikace z plochy umí displej držet zapnutý až od iPadOS 18.4. Na starším iPadu nastav:
 Nastavení → Displej a jas → Uzamykání → Nikdy.

@@ -1,6 +1,6 @@
 /* Offline režim. Při každé změně aplikace zvedni číslo verze. */
-var CACHE = "zpevnik-v5";
-var FILES = ["./", "index.html", "app.js", "pdfimport.js", "chordtools.js", "manifest.json", "icon-180.png", "icon-192.png", "icon-512.png", "vendor/pdf.min.js", "vendor/pdf.worker.min.js"];
+var CACHE = "zpevnik-v6";
+var FILES = ["./", "index.html", "app.js", "pdfimport.js", "chordtools.js", "sync.js", "manifest.json", "icon-180.png", "icon-192.png", "icon-512.png", "vendor/pdf.min.js", "vendor/pdf.worker.min.js"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
     return c.addAll(FILES.map(function (f) { return new Request(f, {cache: "reload"}); }));

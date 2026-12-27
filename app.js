@@ -823,6 +823,10 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if ($("syncDlg") && !$("syncDlg").classList.contains("hidden")) {
+    if (e.key === "Escape") $("syncDlg").classList.add("hidden");
+    return;
+  }
   if (!$("plDlg").classList.contains("hidden")) {
     if (e.key === "Escape") closePlDlg();
     return;

@@ -116,6 +116,12 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
 .played .names>span:first-child::before{content:"✓ ";color:var(--accent);font-weight:700}
 #plList{display:flex;flex-direction:column}
 #plList button{margin:0 0 8px;text-align:left}
+#syncState{cursor:pointer;margin:0 0 10px;min-height:1em}
+#syncState.err{color:#b3261e}
+.field{display:block;margin:0 0 10px}
+.field span{display:block;font-size:15px;color:var(--muted);margin-bottom:4px}
+.field input{display:block;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:17px}
+#syncDlg ol{margin:0;padding-left:1.3em}
 #plName{display:block;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:18px}
 </style>
 </head>
@@ -138,6 +144,7 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
 </header>
 
 <main id="listView">
+  <p id="syncState" class="help" role="status"></p>
   <div id="setsBox"><div class="sect">Playlisty</div><div id="sets"></div></div>
   <input id="search" type="search" placeholder="Hledat písničku…" autocomplete="off">
   <div class="tabs" role="group" aria-label="Které písničky zobrazit">
@@ -166,6 +173,7 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
     <button id="exportBtn">Zálohovat moje písničky</button>
     <button id="importBtn">Nahrát písničky (PDF, ChordPro, export z Manga)</button>
     <button id="samplesBtn">Vrátit ukázkové písničky</button>
+    <button id="syncBtn">Synchronizace</button>
     <input id="importFile" type="file" accept=".pdf,.json,.cho,.chopro,.chordpro,.crd,.pro,.txt,.zip,application/pdf,application/zip" multiple class="hidden">
   </div>
   <p class="help">Pedál: pravý = dál, levý = zpět. Podržení pravého = další písnička, levého = předchozí.
@@ -242,8 +250,34 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
   </div>
 </div>
 
+<div id="syncDlg" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="syTitle">
+  <div class="box dlg" style="max-width:620px">
+    <strong id="syTitle">Synchronizace iPad ↔ iPhone (přes GitHub)</strong>
+    <div class="help">Písničky, playlisty, hvězdičky, archiv a transpozice se ukládají do GitHub repozitáře a ostatní zařízení si je stáhnou.
+      Synchronizuje se při otevření aplikace, po každé změně a každých 5 minut. Bez internetu se změny pošlou později.</div>
+    <label class="field"><span>Repozitář (uzivatel/nazev)</span><input id="syRepo" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label class="field"><span>Větev pro data</span><input id="syBranch" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label class="field"><span>Přístupový token</span><input id="syToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <details class="help"><summary>Jak získat token</summary>
+      <ol>
+        <li>Na github.com: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li>
+        <li>Repository access: Only select repositories → tento repozitář.</li>
+        <li>Permissions → Repository permissions → Contents: Read and write. Nic dalšího.</li>
+        <li>Expiration: nejdéle, co jde (nebo No expiration). Token zkopíruj a vlož sem na každém zařízení.</li>
+      </ol>
+    </details>
+    <div id="syInfo" class="help"></div>
+    <div class="row" style="margin:0">
+      <button id="sySave" class="primary">Uložit a synchronizovat</button>
+      <button id="syCancel">Zavřít</button>
+      <button id="syOff" class="danger">Vypnout synchronizaci</button>
+    </div>
+  </div>
+</div>
+
 <script src="pdfimport.js"></script>
 <script src="chordtools.js"></script>
 <script src="app.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>
