@@ -100,6 +100,23 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
 #cho{display:block;width:100%;min-height:50vh;font-family:ui-monospace,Menlo,monospace;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
 .help{font-size:14px;color:var(--muted);line-height:1.4}
 .help code{background:var(--card);padding:0 4px;border-radius:4px}
+/* hmaty */
+.chord:not(:empty){cursor:pointer}
+#chordGrid{display:flex;flex-wrap:wrap;justify-content:center;color:var(--fg)}
+#chordGrid>div{margin:5px}
+#chordGrid svg{display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+/* playlisty */
+.sect{font-size:17px;margin:4px 0 8px;color:var(--muted);font-weight:600}
+#sets{display:flex;flex-wrap:wrap;margin:0 0 14px}
+#sets button{margin:0 8px 8px 0}
+#setSongs{list-style:none;margin:0;padding:0}
+#setSongs li{display:flex;align-items:stretch;margin-bottom:8px}
+#setSongs .mv{font-size:20px}
+.played .song-item{opacity:.6}
+.played .names>span:first-child::before{content:"✓ ";color:var(--accent);font-weight:700}
+#plList{display:flex;flex-direction:column}
+#plList button{margin:0 0 8px;text-align:left}
+#plName{display:block;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:18px}
 </style>
 </head>
 <body>
@@ -114,11 +131,14 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
     <button id="chordsBtn"></button>
     <span class="scrollOnly"><button id="autoBtn" aria-label="Automatické posouvání">▶︎</button>
     <button id="spDown" aria-label="Pomaleji">−</button><span class="val" id="spVal"></span><button id="spUp" aria-label="Rychleji">+</button></span>
+    <button id="chordsAllBtn">Hmaty</button>
+    <button id="addPlBtn">+ Playlist</button>
     <button id="editBtn">Upravit</button>
   </div>
 </header>
 
 <main id="listView">
+  <div id="setsBox"><div class="sect">Playlisty</div><div id="sets"></div></div>
   <input id="search" type="search" placeholder="Hledat písničku…" autocomplete="off">
   <div class="tabs" role="group" aria-label="Které písničky zobrazit">
     <button id="tabAll"></button><button id="tabFav"></button><button id="tabArch"></button>
@@ -144,11 +164,22 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
   </div>
   <div class="row">
     <button id="exportBtn">Zálohovat moje písničky</button>
-    <button id="importBtn">Nahrát písničky (PDF, ChordPro)</button>
+    <button id="importBtn">Nahrát písničky (PDF, ChordPro, export z Manga)</button>
     <button id="samplesBtn">Vrátit ukázkové písničky</button>
-    <input id="importFile" type="file" accept=".pdf,.json,.cho,.chopro,.txt,application/pdf" multiple class="hidden">
+    <input id="importFile" type="file" accept=".pdf,.json,.cho,.chopro,.chordpro,.crd,.pro,.txt,.zip,application/pdf,application/zip" multiple class="hidden">
   </div>
-  <p class="help">Pedál: pravý = dál, levý = zpět. Podržení pravého = další písnička, levého = předchozí.</p>
+  <p class="help">Pedál: pravý = dál, levý = zpět. Podržení pravého = další písnička, levého = předchozí.
+  Písnička otevřená z playlistu jde dál po playlistu. Klepnutím na akord se ukáže hmat.</p>
+  </div>
+</main>
+
+<main id="setView" class="hidden">
+  <ul id="setSongs"></ul>
+  <p id="setEmpty" class="help hidden">Playlist je prázdný. Otevři písničku a klepni nahoře na „+ Playlist“.</p>
+  <div class="row">
+    <button id="setReset">Vynulovat zahrané</button>
+    <button id="setRename">Přejmenovat</button>
+    <button id="setDelete" class="danger">Smazat playlist</button>
   </div>
 </main>
 
@@ -192,7 +223,27 @@ body.paged .nav,body.paged .scrollOnly{display:none!important}
   </div>
 </div>
 
+<div id="chordDlg" class="modal hidden" role="dialog" aria-modal="true" aria-label="Hmaty akordů">
+  <div class="box dlg">
+    <div id="chordGrid"></div>
+    <div class="row" style="margin:0;justify-content:center"><button id="chordClose" class="primary">Zavřít</button></div>
+  </div>
+</div>
+
+<div id="plDlg" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="plTitle">
+  <div class="box dlg" style="max-width:520px">
+    <strong id="plTitle">Přidat do playlistu</strong>
+    <div id="plList"></div>
+    <input id="plName" placeholder="Název nového playlistu" autocomplete="off">
+    <div class="row" style="margin:0">
+      <button id="plOk" class="primary">Vytvořit a přidat</button>
+      <button id="plCancel">Zavřít</button>
+    </div>
+  </div>
+</div>
+
 <script src="pdfimport.js"></script>
+<script src="chordtools.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

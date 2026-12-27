@@ -116,6 +116,16 @@ function allSongs() {
 let songs = allSongs();
 let current = null;
 let navIds = [];
+/* playlisty: [{id, name, items:[songId], played:[songId]}]; ctx = playlist, ze kterého se právě hraje */
+let sets = LS.get("zpevnik.sets", []);
+let ctx = null;
+const saveSets = () => LS.set("zpevnik.sets", sets);
+const setById = (id) => sets.find((x) => x.id === id);
+function openFromSet(set, id) {
+  ctx = set.id;
+  navIds = set.items.slice();
+  location.hash = "#" + encodeURIComponent(id);
+}
 let listMode = "";
 let picked = [];
 const byTitle = (a, b) => a.parsed.title.localeCompare(b.parsed.title, "cs");
@@ -145,8 +155,11 @@ function sorted(list) {
 }
 const tabSongs = () => sorted(songs.filter((s) => inTab(s, st.tab)));
 function navSongs() {
+  const pl = ctx && setById(ctx);
+  if (pl) navIds = pl.items.slice();
   let l = navIds.map((id) => songs.find((s) => s.id === id)).filter(Boolean);
   if (current && !l.some((s) => s.id === current.id)) {
+    ctx = null;
     l = tabSongs();
     if (!l.some((s) => s.id === current.id)) l = sorted(songs);
     navIds = l.map((s) => s.id);
@@ -162,13 +175,17 @@ function applyOrder(visible) {
   order = full.map((id) => visible.includes(id) ? visible[k++] : id);
   saveMeta();
 }
-const snapshot = () => JSON.stringify({ userSongs, meta, order, hidden, trMap });
+const snapshot = () => JSON.stringify({ userSongs, meta, order, hidden, trMap, sets });
 function restore(json) {
   const o = JSON.parse(json);
   userSongs = o.userSongs;
   meta = o.meta;
   order = o.order;
   hidden = o.hidden;
+  if (o.sets) {
+    sets = o.sets;
+    saveSets();
+  }
   Object.keys(trMap).forEach((k) => {
     delete trMap[k];
   });
@@ -180,6 +197,11 @@ function restore(json) {
   renderList();
 }
 function removeSongs(ids) {
+  sets.forEach((x) => {
+    x.items = x.items.filter((id) => !ids.includes(id));
+    x.played = x.played.filter((id) => !ids.includes(id));
+  });
+  saveSets();
   userSongs = userSongs.filter((u) => !ids.includes(u.id));
   order = order.filter((id) => !ids.includes(id));
   ids.forEach((id) => {
@@ -297,6 +319,7 @@ function renderList() {
     b.append(left, el("small", null, p.key ? trChord(p.key, trMap[s.id] || 0, useFlats(p.key, trMap[s.id] || 0)) : ""));
     b.onclick = () => {
       listY = window.pageYOffset;
+      ctx = null;
       location.hash = "#" + encodeURIComponent(s.id);
     };
     const star = el("button", "star");
@@ -312,8 +335,90 @@ function renderList() {
     ul.append(li);
   });
   renderSelBar(list);
+  renderSets();
 }
 let listY = 0;
+function renderSets() {
+  $("setsBox").classList.toggle("hidden", listMode !== "");
+  const box = $("sets");
+  box.textContent = "";
+  sets.forEach((set) => {
+    const b = el("button", null, "▶ " + set.name + " (" + set.items.length + ")");
+    b.onclick = () => {
+      listY = window.pageYOffset;
+      location.hash = "#set:" + encodeURIComponent(set.id);
+    };
+    box.append(b);
+  });
+  const nb = el("button", null, "+ Nový playlist");
+  nb.onclick = () => openPlDlg("new");
+  box.append(nb);
+}
+function renderSet(set) {
+  $("title").textContent = set.name;
+  const ul = $("setSongs");
+  ul.textContent = "";
+  const list = set.items.map((id) => songs.find((s) => s.id === id)).filter(Boolean);
+  $("setEmpty").classList.toggle("hidden", list.length > 0);
+  list.forEach((s, i) => {
+    const li = el("li", set.played.includes(s.id) ? "played" : null), b = el("button", "song-item");
+    const left = el("span", "names");
+    left.append(el("span", null, i + 1 + ". " + s.parsed.title));
+    if (s.parsed.artist) {
+      left.append(document.createElement("br"));
+      left.append(el("small", null, s.parsed.artist));
+    }
+    b.append(left);
+    b.onclick = () => openFromSet(set, s.id);
+    const mv = (d) => {
+      const j = i + d;
+      if (j < 0 || j >= list.length) return;
+      const it = set.items, a = it.indexOf(s.id), c = it.indexOf(list[j].id), t = it[a];
+      it[a] = it[c];
+      it[c] = t;
+      saveSets();
+      renderSet(set);
+    };
+    const up = el("button", "mv", "▲"), dn = el("button", "mv", "▼"), rm = el("button", "mv danger", "✕");
+    up.setAttribute("aria-label", "Posunout nahoru: " + s.parsed.title);
+    dn.setAttribute("aria-label", "Posunout dolů: " + s.parsed.title);
+    rm.setAttribute("aria-label", "Odebrat z playlistu: " + s.parsed.title);
+    up.disabled = i === 0;
+    dn.disabled = i === list.length - 1;
+    up.onclick = () => mv(-1);
+    dn.onclick = () => mv(1);
+    rm.onclick = () => {
+      set.items = set.items.filter((x) => x !== s.id);
+      set.played = set.played.filter((x) => x !== s.id);
+      saveSets();
+      renderSet(set);
+    };
+    li.append(b, up, dn, rm);
+    ul.append(li);
+  });
+  $("setReset").classList.toggle("hidden", !set.played.length);
+  $("setReset").onclick = () => {
+    set.played = [];
+    saveSets();
+    renderSet(set);
+    flash("Vynulováno");
+  };
+  $("setRename").onclick = () => openPlDlg("rename", set);
+  const del = $("setDelete");
+  delete del.dataset.sure;
+  del.textContent = "Smazat playlist";
+  del.onclick = () => {
+    if (!del.dataset.sure) {
+      del.dataset.sure = "1";
+      del.textContent = "Opravdu? Klepni znovu";
+      return;
+    }
+    sets = sets.filter((x) => x !== set);
+    if (ctx === set.id) ctx = null;
+    saveSets();
+    location.hash = "";
+  };
+}
 function focusRow(id, sel) {
   const li = Array.from($("songs").children).find((x) => x.dataset.id === id), t = li && li.querySelector(sel);
   if (t) t.focus({ preventScroll: true });
@@ -511,7 +616,9 @@ function renderSong() {
       if (!words.length) words.push("");
       words.forEach((w, i2) => {
         const seg = el("span", "seg");
-        seg.append(el("span", "chord", i2 === 0 && sg.chord ? trChord(sg.chord, n, flats) : ""), el("span", "lyr", w));
+        const c = el("span", "chord", i2 === 0 && sg.chord ? trChord(sg.chord, n, flats) : "");
+        if (i2 === 0 && sg.chord) c.dataset.c = sg.chord;
+        seg.append(c, el("span", "lyr", w));
         div.append(seg);
       });
     }
@@ -538,6 +645,8 @@ function renderSong() {
   }
   const nav = navSongs(), i = nav.findIndex((x) => x.id === s.id);
   const prev = nav[i - 1], next = nav[i + 1];
+  const pl = ctx && setById(ctx);
+  if (pl && i >= 0) $("meta").textContent += (info.length ? " · " : "") + "▶ " + pl.name + " " + (i + 1) + "/" + nav.length;
   $("prevBtn").classList.toggle("hidden", !prev);
   $("nextBtn").classList.toggle("hidden", !next);
   if (prev) $("prevName").textContent = prev.parsed.title;
@@ -603,6 +712,12 @@ function turn(d) {
   flash(page + 1 + " / " + pages);
 }
 $("sheet").addEventListener("click", (e) => {
+  const ch = e.target.closest && e.target.closest(".chord");
+  if (ch && ch.dataset.c) {
+    e.stopPropagation();
+    showChords([ch.dataset.c]);
+    return;
+  }
   if (st.mode !== "pages") return;
   const r = $("sheet").getBoundingClientRect(), x = e.clientX - r.left;
   if (x < r.width / 3) turn(-1);
@@ -616,7 +731,26 @@ window.addEventListener("resize", () => {
 function showView() {
   const m = location.hash.match(/^#(.+)$/);
   stopAuto();
-  if (m) {
+  $("setView").classList.add("hidden");
+  const sm = location.hash.match(/^#set:(.+)$/), set = sm && setById(decodeURIComponent(sm[1]));
+  if (set) {
+    current = null;
+    ctx = set.id;
+    listMode = "";
+    $("selBar").classList.add("hidden");
+    $("undo").classList.add("hidden");
+    keepAwake(false);
+    layoutPages();
+    $("listView").classList.add("hidden");
+    $("songView").classList.add("hidden");
+    $("setView").classList.remove("hidden");
+    $("songTools").classList.add("hidden");
+    $("backBtn").classList.remove("hidden");
+    renderSet(set);
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (m && !sm) {
     const id = decodeURIComponent(m[1]);
     current = songs.find((x) => x.id === id);
     if (current) {
@@ -625,6 +759,11 @@ function showView() {
       $("undo").classList.add("hidden");
       setMeta(id, { played: Date.now() });
       saveMeta();
+      const pl = ctx && setById(ctx);
+      if (pl && pl.items.includes(id) && !pl.played.includes(id)) {
+        pl.played.push(id);
+        saveSets();
+      }
       $("listView").classList.add("hidden");
       $("songView").classList.remove("hidden");
       $("songTools").classList.remove("hidden");
@@ -636,6 +775,7 @@ function showView() {
     }
   }
   current = null;
+  ctx = null;
   keepAwake(false);
   layoutPages();
   $("title").textContent = "Zpěvník";
@@ -652,7 +792,7 @@ function go(delta) {
   if (t) {
     location.hash = "#" + encodeURIComponent(t.id);
     flash(delta > 0 ? "⏭ " + t.parsed.title : "⏮ " + t.parsed.title);
-  } else flash(delta > 0 ? "Poslední písnička" : "První písnička");
+  } else flash(delta > 0 ? ctx ? "Konec playlistu" : "Poslední písnička" : "První písnička");
 }
 function smoothBy(dy) {
   if ("scrollBehavior" in document.documentElement.style) {
@@ -676,10 +816,29 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeEditor();
     return;
   }
+  if (!$("chordDlg").classList.contains("hidden")) {
+    if (e.key === "Escape" || NEXT.includes(e.key) && !(e.target.closest && e.target.closest("button")) || PREV.includes(e.key)) {
+      e.preventDefault();
+      closeChords();
+    }
+    return;
+  }
+  if (!$("plDlg").classList.contains("hidden")) {
+    if (e.key === "Escape") closePlDlg();
+    return;
+  }
   if (e.target.closest && e.target.closest("input,textarea,select")) return;
   if (!current) {
     if (listMode === "select" && e.key === "Escape") return setListMode("");
     if (listMode || (e.key === "Enter" || e.key === " ") && e.target.closest && e.target.closest("button")) return;
+    const pl = location.hash.indexOf("#set:") === 0 && ctx && setById(ctx);
+    if (pl) {
+      if (NEXT.includes(e.key) && pl.items.length) {
+        e.preventDefault();
+        openFromSet(pl, pl.items.find((id) => !pl.played.includes(id)) || pl.items[0]);
+      }
+      return;
+    }
     if (NEXT.includes(e.key) && navIds[0]) {
       e.preventDefault();
       location.hash = "#" + encodeURIComponent(navIds[0]);
@@ -784,7 +943,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && current) keepAwake(true);
 });
 $("backBtn").onclick = () => {
-  location.hash = "";
+  location.hash = current && ctx && setById(ctx) ? "#set:" + encodeURIComponent(ctx) : "";
 };
 $("prevBtn").onclick = () => go(-1);
 $("nextBtn").onclick = () => go(1);
@@ -837,6 +996,104 @@ $("notationBtn").onclick = () => {
   renderList();
 };
 $("search").oninput = renderList;
+function showChords(list) {
+  const n = current ? trMap[current.id] || 0 : 0, flats = current ? useFlats(current.parsed.key, n) : false;
+  const grid = $("chordGrid"), seen = [];
+  grid.textContent = "";
+  list.forEach((c) => {
+    const name = trChord(c, n, flats);
+    if (seen.includes(name)) return;
+    seen.push(name);
+    const d = el("div");
+    d.innerHTML = ChordTools.diagramSVG(c, n, name);
+    grid.append(d);
+  });
+  stopAuto();
+  $("chordDlg").classList.remove("hidden");
+  $("chordClose").focus({ preventScroll: true });
+}
+function closeChords() {
+  $("chordDlg").classList.add("hidden");
+}
+$("chordClose").onclick = closeChords;
+$("chordDlg").addEventListener("click", (e) => {
+  if (e.target === $("chordDlg")) closeChords();
+});
+$("chordsAllBtn").onclick = () => {
+  if (!current) return;
+  const all = [];
+  current.parsed.lines.forEach((ln) => {
+    if (ln.type === "line") ln.segs.forEach((sg) => {
+      if (sg.chord && /^[A-H]/.test(sg.chord)) all.push(sg.chord);
+    });
+  });
+  if (!all.length) return flash("Písnička nemá akordy");
+  showChords(all);
+};
+let plMode = "add", plSet = null;
+function openPlDlg(mode, set) {
+  plMode = mode;
+  plSet = set || null;
+  const list = $("plList");
+  list.textContent = "";
+  $("plName").value = "";
+  if (mode === "add") {
+    $("plTitle").textContent = "Přidat „" + current.parsed.title + "“ do playlistu";
+    sets.forEach((x) => {
+      const has = x.items.includes(current.id), b = el("button", has ? "on" : null, (has ? "✓ " : "+ ") + x.name);
+      b.onclick = () => {
+        x.items = x.items.includes(current.id) ? x.items.filter((id) => id !== current.id) : x.items.concat(current.id);
+        saveSets();
+        openPlDlg("add");
+      };
+      list.append(b);
+    });
+    $("plName").placeholder = "Název nového playlistu";
+    $("plOk").textContent = "Vytvořit a přidat";
+  } else if (mode === "new") {
+    $("plTitle").textContent = "Nový playlist";
+    $("plName").placeholder = "Např. Ohníček u Jirky";
+    $("plOk").textContent = "Vytvořit";
+  } else {
+    $("plTitle").textContent = "Přejmenovat playlist";
+    $("plName").value = set.name;
+    $("plOk").textContent = "Uložit";
+  }
+  $("plDlg").classList.remove("hidden");
+}
+function closePlDlg() {
+  $("plName").blur();
+  $("plDlg").classList.add("hidden");
+  if (current) renderSong();
+  else if (location.hash.indexOf("#set:") !== 0) renderList();
+}
+$("plOk").onclick = () => {
+  const name = $("plName").value.trim();
+  if (!name) return $("plName").focus();
+  if (plMode === "rename") {
+    plSet.name = name;
+    saveSets();
+    closePlDlg();
+    renderSet(plSet);
+    return;
+  }
+  const set = { id: "pl-" + Date.now().toString(36), name, items: plMode === "add" && current ? [current.id] : [], played: [] };
+  sets.push(set);
+  saveSets();
+  if (plMode === "add") {
+    flash("Přidáno do: " + name);
+    openPlDlg("add");
+  } else closePlDlg();
+};
+$("plName").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("plOk").onclick();
+});
+$("plCancel").onclick = closePlDlg;
+$("addPlBtn").onclick = () => {
+  if (!current) return;
+  stopAuto();
+  openPlDlg("add");
+};
 let editingId = null;
 const TEMPLATE = "{title: Název písničky}\n{artist: Kapela}\n{key: G}\n\n[G]První sloka, akordy [C]přímo v textu,\n[D7]tak jak se [G]hrají.\n\n{soc}\n[C]Refrén [G]tady,\n[D7]a ještě [G]jednou.\n{eoc}\n";
 function openEditor(song) {
@@ -891,7 +1148,7 @@ $("deleteBtn").onclick = () => {
   if (!revert) offerUndo("Smazáno: 1 písnička", before);
 };
 $("exportBtn").onclick = () => {
-  const data = JSON.stringify({ version: 2, songs: userSongs, meta, order, hidden, transpose: trMap }, null, 2);
+  const data = JSON.stringify({ version: 3, songs: userSongs, meta, order, hidden, transpose: trMap, sets }, null, 2);
   const blob = new Blob([data], { type: "application/json" });
   try {
     const a = el("a");
@@ -955,10 +1212,35 @@ function saveUserSong(cho, id) {
   }
   return id;
 }
+function songIdFor(cho) {
+  const p = parseCho(cho);
+  const slug = (p.title + " " + p.artist).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return "imp-" + (slug || Date.now().toString(36));
+}
+function importChordProText(txt) {
+  let n = 0;
+  ChordTools.chordProToSongs(txt).forEach((cho) => {
+    saveUserSong(cho, songIdFor(cho));
+    n++;
+  });
+  return n;
+}
 $("importFile").onchange = async (e) => {
-  const files = [...e.target.files];
+  let files = [...e.target.files];
   e.target.value = "";
   let added = 0, failed = [];
+  const expanded = [];
+  for (const f of files) {
+    if (/\.zip$/i.test(f.name)) {
+      try {
+        for (const z of await ChordTools.unzip(await readFile(f, "readAsArrayBuffer"))) expanded.push(new File([z.data], z.name.split("/").pop()));
+      } catch (err) {
+        failed.push(f.name);
+        flash("ZIP: " + err.message);
+      }
+    } else expanded.push(f);
+  }
+  files = expanded.filter((f) => !/^\./.test(f.name));
   if (files.length === 1 && /\.pdf$/i.test(files[0].name)) {
     flash("Čtu PDF…");
     try {
@@ -998,12 +1280,18 @@ $("importFile").onchange = async (e) => {
           if (d.order && d.order.length) order = d.order.concat(order.filter((id) => !d.order.includes(id)));
           if (d.hidden) hidden = d.hidden.filter((id) => typeof id === "string");
           Object.assign(trMap, d.transpose || {});
+          if (d.sets && d.sets.length) {
+            const have = sets.map((x) => x.id);
+            sets = sets.concat(d.sets.filter((x) => x && x.id && !have.includes(x.id)));
+            saveSets();
+          }
           LS.set("zpevnik.transpose", trMap);
           saveMeta();
         }
       } else {
-        saveUserSong(txt, f.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-"));
-        added++;
+        const n = importChordProText(txt);
+        if (n) added += n;
+        else failed.push(f.name);
       }
     } catch (err) {
       failed.push(f.name);

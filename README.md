@@ -20,6 +20,21 @@ Písničky se ukládají jen v iPadu, ne do tohoto repozitáře. Občas je zálo
 - Pedál a tlačítka další / předchozí jdou podle právě zobrazeného seznamu.
 - Záloha obsahuje i oblíbené, archiv a pořadí.
 
+## Playlisty
+- Na hlavní obrazovce „+ Nový playlist“, v otevřené písničce tlačítko „+ Playlist“.
+- V playlistu jde měnit pořadí (▲ ▼) a odebírat písničky (✕). Otevřená písnička se odškrtne ✓, „Vynulovat zahrané“ odškrtnutí smaže.
+- Písnička otevřená z playlistu jde pedálem i tlačítky dál po playlistu. ☰ vrací zpět do playlistu.
+
+## Hmaty
+Klepnutí na akord ukáže hmat na kytaru, tlačítko „Hmaty“ ukáže všechny akordy písničky v aktuální tónině.
+Hmaty jsou v `chordtools.js` (otevřené akordy + barré tvary E a A). Exotické akordy (11, 13, 7b9…) se zjednoduší a jsou tak označené.
+
+## Import
+- PDF (jedno se otevře v editoru ke kontrole), záloha `.json`, ChordPro (`.cho`, `.chopro`, `.chordpro`, `.crd`, `.pro`, `.txt`) a `.zip` s nimi.
+- Jeden ChordPro soubor může obsahovat víc písní (`{new_song}` nebo každá s vlastním `{title}`), což je export celého zpěvníku z aplikace Mango.
+- České značení (`Ami`, `H7`, `Fis`, B = B♭) se pozná a převede. Stejný název + interpret se při dalším importu přepíše, nezdvojí.
+- ZIP rozbalí jen novější Safari (iPadOS 16.4+). Na starším iPadu soubory nejdřív rozbal v aplikaci Soubory.
+
 ## Zhasínání displeje
 Aplikace z plochy umí displej držet zapnutý až od iPadOS 18.4. Na starším iPadu nastav:
 Nastavení → Displej a jas → Uzamykání → Nikdy.
